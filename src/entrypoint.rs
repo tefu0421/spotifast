@@ -1386,9 +1386,13 @@ impl Shell {
         // A window restored where no monitor shows it any more (a display
         // unplugged since) comes back onto one.
         if !std::mem::replace(&mut self.recovery_checked, true) {
+            diag("recover_offscreen start");
             fastframe_shell::window::recover_offscreen(ctx, frame);
+            diag("recover_offscreen done");
         }
+        diag("read_screen_hz start");
         self.read_screen_hz(ctx, frame);
+        diag("read_screen_hz done");
         let app = &mut *self.app;
         #[cfg(target_os = "macos")]
         for command in spotifast::mac_menu::drain_commands() {
@@ -1454,17 +1458,23 @@ impl Shell {
                 app.actions.push(action);
             }
         }
+        diag("background_frame start");
         app.background_frame(ctx);
+        diag("background_frame done");
+        diag("thumbbar sync (logic) start");
         #[cfg(windows)]
         self.thumbbar
             .sync(app.thumb_state(ctx.system_theme() != Some(egui::Theme::Light)));
+        diag("thumbbar sync (logic) done");
         #[cfg(feature = "demo")]
         self.drive_shot(ctx);
     }
 
     fn draw(&mut self, ui: &mut egui::Ui) {
         let app = &mut *self.app;
+        diag("frame_ui start");
         app.frame_ui(ui);
+        diag("frame_ui done");
         if let Some(receipt) = app.update_receipt.take() {
             std::thread::spawn(move || {
                 if let Err(error) = receipt.acknowledge() {
@@ -1472,9 +1482,11 @@ impl Shell {
                 }
             });
         }
+        diag("thumbbar sync (ui) start");
         #[cfg(windows)]
         self.thumbbar
             .sync(app.thumb_state(ui.ctx().system_theme() != Some(egui::Theme::Light)));
+        diag("thumbbar sync (ui) done");
     }
 }
 
@@ -1617,7 +1629,10 @@ impl eframe::App for Shell {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let mut stalls = std::mem::take(&mut self.stalls);
+        diag("ui start");
         stalls.ui(|| self.draw(ui));
+        diag("ui done");
+        DIAG_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.stalls = stalls;
     }
 
@@ -1736,5 +1751,12 @@ mod tests {
 
         let bare = Cli::try_parse_from(["spotifast"]).expect("a plain launch parses");
         assert!(bare.link.is_none() && bare.control.is_none());
+    }
+}
+
+static DIAG_FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+fn diag(step: &str) {
+    if DIAG_FRAMES.load(std::sync::atomic::Ordering::Relaxed) < 40 {
+        log::warn!("DIAG shell: {step}");
     }
 }

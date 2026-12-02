@@ -331,16 +331,16 @@ opt-level = 0
 # panic (emilk/egui#8969, #1067). Every egui
 # crate comes from the same revision so they share one emath and epaint.
 # Drop this once egui releases these changes.
-ecolor = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-eframe = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-egui = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-egui-wgpu = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-egui-winit = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-egui_extras = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-egui_glow = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-emath = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-epaint = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
-epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "df1eace6bd5b30e4764d8dfcf4ef0132477630a0" }
+ecolor = { path = "../egui/crates/ecolor" }
+eframe = { path = "../egui/crates/eframe" }
+egui = { path = "../egui/crates/egui" }
+egui-wgpu = { path = "../egui/crates/egui-wgpu" }
+egui-winit = { path = "../egui/crates/egui-winit" }
+egui_extras = { path = "../egui/crates/egui_extras" }
+egui_glow = { path = "../egui/crates/egui_glow" }
+emath = { path = "../egui/crates/emath" }
+epaint = { path = "../egui/crates/epaint" }
+epaint_default_fonts = { path = "../egui/crates/epaint_default_fonts" }
 # crmne/winit apps-0.30, shared with the same apps: winit 0.30.13 plus Wayland
 # `Occluded` for the xdg-shell suspended state with commits on the app's behalf
 # while it isn't presenting (rust-windowing/winit#4709, #4710), macOS Quit

@@ -1,0 +1,32 @@
+# 調査用: サブモニターで固まる不具合の位置を探すため、DIAG ログ入りの Windows 版をビルドする。
+name: diag-windows
+
+on:
+  push:
+    branches: [diag-second-monitor]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: egui with DIAG markers
+        shell: pwsh
+        run: |
+          git clone --filter=blob:none https://github.com/crmne/egui.git ..\egui
+          git -C ..\egui checkout df1eace6bd5b30e4764d8dfcf4ef0132477630a0
+          git -C ..\egui apply "$env:GITHUB_WORKSPACE\.github\diag\egui-diag.patch"
+      - run: rustup target add x86_64-pc-windows-msvc
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+      - run: cargo build --release --target x86_64-pc-windows-msvc --no-default-features --features soloist-native-audio
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spotifast-diag-windows-x64
+          path: target/x86_64-pc-windows-msvc/release/spotifast.exe
+          retention-days: 14

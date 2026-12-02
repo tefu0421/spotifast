@@ -1,0 +1,74 @@
+diff --git a/crates/eframe/src/native/glow_integration.rs b/crates/eframe/src/native/glow_integration.rs
+index ce0ddc67..8ffc4ce8 100644
+--- a/crates/eframe/src/native/glow_integration.rs
++++ b/crates/eframe/src/native/glow_integration.rs
+@@ -588,6 +588,7 @@ impl GlowWinitRunning<'_> {
+         logic_only: bool,
+     ) -> Result<EventResult> {
+         profiling::function_scope!();
++        diag(&format!("run_ui_and_paint start logic_only={logic_only}"));
+ 
+         let Some(viewport_id) = self
+             .glutin
+@@ -752,9 +753,11 @@ impl GlowWinitRunning<'_> {
+         // The update function, which could call immediate viewports,
+         // so make sure we don't hold any locks here required by the immediate viewports rendeer.
+ 
++        diag("app update start");
+         let full_output =
+             self.integration
+                 .update(self.app.as_mut(), viewport_ui_cb.as_deref(), raw_input);
++        diag("app update done");
+ 
+         // ------------------------------------------------------------
+ 
+@@ -798,7 +801,9 @@ impl GlowWinitRunning<'_> {
+         let gl_surface = viewport.gl_surface.as_ref().unwrap();
+         let egui_winit = viewport.egui_winit.as_mut().unwrap();
+ 
++        diag("platform_output start");
+         egui_winit.handle_platform_output_with_event_loop(&window, event_loop, platform_output);
++        diag("platform_output done");
+ 
+         if is_visible {
+             let clipped_primitives = integration.egui_ctx.tessellate(shapes, pixels_per_point);
+@@ -816,6 +821,7 @@ impl GlowWinitRunning<'_> {
+                 painter.clear(screen_size_in_pixels, clear_color);
+             }
+ 
++            diag("paint start");
+             painter.paint_and_update_textures(
+                 screen_size_in_pixels,
+                 pixels_per_point,
+@@ -857,7 +863,9 @@ impl GlowWinitRunning<'_> {
+                     }
+                 }
+ 
++                diag("post_rendering start");
+                 integration.post_rendering(&window);
++                diag("post_rendering done");
+             }
+ 
+             {
+@@ -873,7 +881,10 @@ impl GlowWinitRunning<'_> {
+                 // On Wayland this makes winit wait for the compositor's frame callback before
+                 // the next `RedrawRequested`, so we don't block in a vsync swap while hidden:
+                 window.pre_present_notify();
++                diag("swap_buffers start");
+                 gl_surface.swap_buffers(context)?;
++                diag("swap_buffers done");
++                DIAG_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                 if *pace_with_compositor {
+                     wait_for_compositor();
+                 }
+@@ -2120,3 +2131,10 @@ mod tests {
+         assert_eq!(tried, ["core", "es", "compat"]);
+     }
+ }
++
++static DIAG_FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
++fn diag(step: &str) {
++    if DIAG_FRAMES.load(std::sync::atomic::Ordering::Relaxed) < 40 {
++        log::warn!("DIAG eframe: {step}");
++    }
++}
