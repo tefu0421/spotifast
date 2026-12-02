@@ -14,13 +14,16 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
+      # Windows の Git は改行を CRLF に変えるので、パッチが当たるよう LF のまま取り出す
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - name: egui with DIAG markers
         shell: pwsh
         run: |
           git clone --filter=blob:none https://github.com/crmne/egui.git ..\egui
           git -C ..\egui checkout df1eace6bd5b30e4764d8dfcf4ef0132477630a0
-          git -C ..\egui apply "$env:GITHUB_WORKSPACE\.github\diag\egui-diag.patch"
+          git -C ..\egui apply --verbose "$env:GITHUB_WORKSPACE\.github\diag\egui-diag.patch"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - run: rustup target add x86_64-pc-windows-msvc
       - name: MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
