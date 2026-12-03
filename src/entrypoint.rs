@@ -966,12 +966,18 @@ fn native_options(
             }
         }
     };
-    eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
         viewport,
         persist_window,
         persistence_path,
         ..Default::default()
+    };
+    // DIAG: SwapBuffers が戻らない件の切り分け用スイッチ
+    if std::env::var_os("SPOTIFAST_DIAG_NO_VSYNC").is_some() {
+        log::warn!("DIAG shell: vsync disabled by SPOTIFAST_DIAG_NO_VSYNC");
+        options.glow_options.vsync = false;
     }
+    options
 }
 
 /// Points the main window at `window_file`, which a portable copy keeps in

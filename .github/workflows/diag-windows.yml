@@ -31,5 +31,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: spotifast-diag-windows-x64
-          path: target/x86_64-pc-windows-msvc/release/spotifast.exe
+          path: |
+            target/x86_64-pc-windows-msvc/release/spotifast.exe
+            .github/diag/*.bat
           retention-days: 14
