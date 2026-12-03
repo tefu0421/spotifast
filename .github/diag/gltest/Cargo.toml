@@ -1,0 +1,17 @@
+[package]
+name = "gltest"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Not part of Spotifast's workspace: a minimal eframe window to test drawing on each monitor.
+[workspace]
+
+[dependencies]
+eframe = { path = "../../../../egui/crates/eframe", default-features = false, features = ["glow", "wgpu", "default_fonts"] }
+
+[profile.release]
+opt-level = 2
+
+[patch.crates-io]
+winit = { git = "https://github.com/crmne/winit", rev = "e85070917e34c420b6273785820a9e29ca10dae1" }

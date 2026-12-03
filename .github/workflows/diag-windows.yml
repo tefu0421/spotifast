@@ -32,12 +32,15 @@ jobs:
       # MilkDrop (libprojectM) reads OpenGL through GLEW, as in release.yml
       - run: vcpkg install glew:x64-windows-static
       - run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Minimal test window (OpenGL and Direct3D)
+        run: cargo build --release --target x86_64-pc-windows-msvc --manifest-path .github/diag/gltest/Cargo.toml
       - name: Collect exe and launchers in one folder
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/spotifast.exe dist/
           Copy-Item .github/diag/*.bat dist/
+          Copy-Item .github/diag/gltest/target/x86_64-pc-windows-msvc/release/gltest.exe dist/
       - uses: actions/upload-artifact@v7
         with:
           name: spotifast-fix-windows-x64
