@@ -1,24 +1,26 @@
 diff --git a/crates/eframe/src/native/glow_integration.rs b/crates/eframe/src/native/glow_integration.rs
-index ce0ddc67..64e37fe2 100644
+index ce0ddc67..b9861233 100644
 --- a/crates/eframe/src/native/glow_integration.rs
 +++ b/crates/eframe/src/native/glow_integration.rs
-@@ -210,7 +210,14 @@ impl<'app> GlowWinitApp<'app> {
+@@ -210,7 +210,16 @@ impl<'app> GlowWinitApp<'app> {
              native_options,
              window_settings,
          )
 -        .with_visible(false); // Start hidden until we render the first frame to fix white flash on startup (https://github.com/emilk/egui/pull/3631)
 +        .with_visible({
-+            // DIAG: show the window before the first swap instead of after it
-+            let early = std::env::var_os("SPOTIFAST_DIAG_SHOW_EARLY").is_some();
-+            if early {
-+                log::warn!("DIAG eframe: window shown before the first frame (SPOTIFAST_DIAG_SHOW_EARLY)");
-+            }
++            // On Windows, the first SwapBuffers of a window that is still hidden can block
++            // forever when the window sits on a secondary monitor, so the app never draws.
++            // Show the window before the first frame there, at the cost of a possible
++            // one-frame flash. SPOTIFAST_HIDE_UNTIL_FIRST_FRAME restores the old behaviour.
++            let early = cfg!(windows)
++                && std::env::var_os("SPOTIFAST_HIDE_UNTIL_FIRST_FRAME").is_none();
++            log::warn!("DIAG eframe: window visible before the first frame = {early}");
 +            early
-+        }); // Start hidden until we render the first frame to fix white flash on startup (https://github.com/emilk/egui/pull/3631)
++        });
  
          let mut glutin_window_context = unsafe {
              GlutinWindowContext::new(egui_ctx, winit_window_builder, native_options, event_loop)?
-@@ -588,6 +595,7 @@ impl GlowWinitRunning<'_> {
+@@ -588,6 +597,7 @@ impl GlowWinitRunning<'_> {
          logic_only: bool,
      ) -> Result<EventResult> {
          profiling::function_scope!();
@@ -26,7 +28,7 @@ index ce0ddc67..64e37fe2 100644
  
          let Some(viewport_id) = self
              .glutin
-@@ -752,9 +760,11 @@ impl GlowWinitRunning<'_> {
+@@ -752,9 +762,11 @@ impl GlowWinitRunning<'_> {
          // The update function, which could call immediate viewports,
          // so make sure we don't hold any locks here required by the immediate viewports rendeer.
  
@@ -38,7 +40,7 @@ index ce0ddc67..64e37fe2 100644
  
          // ------------------------------------------------------------
  
-@@ -798,7 +808,9 @@ impl GlowWinitRunning<'_> {
+@@ -798,7 +810,9 @@ impl GlowWinitRunning<'_> {
          let gl_surface = viewport.gl_surface.as_ref().unwrap();
          let egui_winit = viewport.egui_winit.as_mut().unwrap();
  
@@ -48,7 +50,7 @@ index ce0ddc67..64e37fe2 100644
  
          if is_visible {
              let clipped_primitives = integration.egui_ctx.tessellate(shapes, pixels_per_point);
-@@ -816,6 +828,7 @@ impl GlowWinitRunning<'_> {
+@@ -816,6 +830,7 @@ impl GlowWinitRunning<'_> {
                  painter.clear(screen_size_in_pixels, clear_color);
              }
  
@@ -56,7 +58,7 @@ index ce0ddc67..64e37fe2 100644
              painter.paint_and_update_textures(
                  screen_size_in_pixels,
                  pixels_per_point,
-@@ -857,7 +870,9 @@ impl GlowWinitRunning<'_> {
+@@ -857,7 +872,9 @@ impl GlowWinitRunning<'_> {
                      }
                  }
  
@@ -66,7 +68,7 @@ index ce0ddc67..64e37fe2 100644
              }
  
              {
-@@ -873,9 +888,14 @@ impl GlowWinitRunning<'_> {
+@@ -873,9 +890,14 @@ impl GlowWinitRunning<'_> {
                  // On Wayland this makes winit wait for the compositor's frame callback before
                  // the next `RedrawRequested`, so we don't block in a vsync swap while hidden:
                  window.pre_present_notify();
@@ -81,7 +83,7 @@ index ce0ddc67..64e37fe2 100644
                  }
                  frame_timer.resume();
              }
-@@ -2120,3 +2140,10 @@ mod tests {
+@@ -2120,3 +2142,10 @@ mod tests {
          assert_eq!(tried, ["core", "es", "compat"]);
      }
  }

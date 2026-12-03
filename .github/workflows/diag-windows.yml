@@ -13,6 +13,8 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 90
+    env:
+      CMAKE_GENERATOR: Ninja
     steps:
       # Windows の Git は改行を CRLF に変えるので、パッチが当たるよう LF のまま取り出す
       - run: git config --global core.autocrlf false
@@ -27,7 +29,9 @@ jobs:
       - run: rustup target add x86_64-pc-windows-msvc
       - name: MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
-      - run: cargo build --release --target x86_64-pc-windows-msvc --no-default-features --features soloist-native-audio
+      # MilkDrop (libprojectM) reads OpenGL through GLEW, as in release.yml
+      - run: vcpkg install glew:x64-windows-static
+      - run: cargo build --release --target x86_64-pc-windows-msvc
       - name: Collect exe and launchers in one folder
         shell: pwsh
         run: |
@@ -36,6 +40,6 @@ jobs:
           Copy-Item .github/diag/*.bat dist/
       - uses: actions/upload-artifact@v7
         with:
-          name: spotifast-diag-windows-x64
+          name: spotifast-fix-windows-x64
           path: dist/
           retention-days: 14
