@@ -1,29 +1,36 @@
 diff --git a/crates/eframe/src/native/glow_integration.rs b/crates/eframe/src/native/glow_integration.rs
-index ce0ddc67..4f953d86 100644
+index ce0ddc67..97ee9b36 100644
 --- a/crates/eframe/src/native/glow_integration.rs
 +++ b/crates/eframe/src/native/glow_integration.rs
-@@ -334,6 +334,20 @@ impl<'app> GlowWinitApp<'app> {
+@@ -334,6 +334,27 @@ impl<'app> GlowWinitApp<'app> {
              }
          }
  
-+        // On Windows, the first SwapBuffers of a window that is still hidden can block
-+        // forever when the window sits on a secondary monitor, so the app never draws.
-+        // Show it before the first frame there, at the cost of a possible one-frame flash.
-+        // This must come after AccessKit's adapter exists: it has to be created while
-+        // the window is still hidden. SPOTIFAST_HIDE_UNTIL_FIRST_FRAME keeps the old order.
++        // On Windows, the first SwapBuffers of a new window whose position lies on a
++        // secondary monitor can block forever (seen with an HDMI monitor on a laptop's
++        // discrete GPU), while a window moved there after it has drawn keeps working.
++        // So draw the first frame on the primary monitor, then move the window back.
++        // SPOTIFAST_NO_PRIMARY_FIRST turns this off.
++        #[cfg(windows)]
 +        {
-+            let early = cfg!(windows)
-+                && std::env::var_os("SPOTIFAST_HIDE_UNTIL_FIRST_FRAME").is_none();
-+            log::warn!("DIAG eframe: window visible before the first frame = {early}");
-+            if early {
-+                glutin.window(ViewportId::ROOT).set_visible(true);
++            let window = glutin.window(ViewportId::ROOT);
++            if std::env::var_os("SPOTIFAST_NO_PRIMARY_FIRST").is_none()
++                && let (Some(current), Some(primary)) =
++                    (window.current_monitor(), window.primary_monitor())
++                && current != primary
++                && let Ok(pos) = window.outer_position()
++            {
++                log::warn!("DIAG eframe: first frame on the primary monitor, then back to {pos:?}");
++                let p = primary.position();
++                window.set_outer_position(winit::dpi::PhysicalPosition::new(p.x + 40, p.y + 40));
++                RESTORE_AFTER_FIRST_SWAP.with(|c| c.set(Some(pos)));
 +            }
 +        }
 +
          if self
              .native_options
              .viewport
-@@ -588,6 +602,7 @@ impl GlowWinitRunning<'_> {
+@@ -588,6 +609,7 @@ impl GlowWinitRunning<'_> {
          logic_only: bool,
      ) -> Result<EventResult> {
          profiling::function_scope!();
@@ -31,7 +38,7 @@ index ce0ddc67..4f953d86 100644
  
          let Some(viewport_id) = self
              .glutin
-@@ -752,9 +767,11 @@ impl GlowWinitRunning<'_> {
+@@ -752,9 +774,11 @@ impl GlowWinitRunning<'_> {
          // The update function, which could call immediate viewports,
          // so make sure we don't hold any locks here required by the immediate viewports rendeer.
  
@@ -43,7 +50,7 @@ index ce0ddc67..4f953d86 100644
  
          // ------------------------------------------------------------
  
-@@ -798,7 +815,9 @@ impl GlowWinitRunning<'_> {
+@@ -798,7 +822,9 @@ impl GlowWinitRunning<'_> {
          let gl_surface = viewport.gl_surface.as_ref().unwrap();
          let egui_winit = viewport.egui_winit.as_mut().unwrap();
  
@@ -53,7 +60,7 @@ index ce0ddc67..4f953d86 100644
  
          if is_visible {
              let clipped_primitives = integration.egui_ctx.tessellate(shapes, pixels_per_point);
-@@ -816,6 +835,7 @@ impl GlowWinitRunning<'_> {
+@@ -816,6 +842,7 @@ impl GlowWinitRunning<'_> {
                  painter.clear(screen_size_in_pixels, clear_color);
              }
  
@@ -61,7 +68,7 @@ index ce0ddc67..4f953d86 100644
              painter.paint_and_update_textures(
                  screen_size_in_pixels,
                  pixels_per_point,
-@@ -857,7 +877,9 @@ impl GlowWinitRunning<'_> {
+@@ -857,7 +884,9 @@ impl GlowWinitRunning<'_> {
                      }
                  }
  
@@ -71,13 +78,18 @@ index ce0ddc67..4f953d86 100644
              }
  
              {
-@@ -873,9 +895,14 @@ impl GlowWinitRunning<'_> {
+@@ -873,9 +902,19 @@ impl GlowWinitRunning<'_> {
                  // On Wayland this makes winit wait for the compositor's frame callback before
                  // the next `RedrawRequested`, so we don't block in a vsync swap while hidden:
                  window.pre_present_notify();
 +                diag("swap_buffers start");
                  gl_surface.swap_buffers(context)?;
 +                diag("swap_buffers done");
++                #[cfg(windows)]
++                if let Some(pos) = RESTORE_AFTER_FIRST_SWAP.with(std::cell::Cell::take) {
++                    log::warn!("DIAG eframe: first frame drawn; moving the window back to {pos:?}");
++                    window.set_outer_position(pos);
++                }
 +                DIAG_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                  if *pace_with_compositor {
 +                    diag("wait_for_compositor start");
@@ -86,7 +98,7 @@ index ce0ddc67..4f953d86 100644
                  }
                  frame_timer.resume();
              }
-@@ -2120,3 +2147,10 @@ mod tests {
+@@ -2120,3 +2159,17 @@ mod tests {
          assert_eq!(tried, ["core", "es", "compat"]);
      }
  }
@@ -96,4 +108,11 @@ index ce0ddc67..4f953d86 100644
 +    if DIAG_FRAMES.load(std::sync::atomic::Ordering::Relaxed) < 40 {
 +        log::warn!("DIAG eframe: {step}");
 +    }
++}
++
++#[cfg(windows)]
++thread_local! {
++    /// Where the root window belongs once its first frame has been drawn on the primary monitor.
++    static RESTORE_AFTER_FIRST_SWAP: std::cell::Cell<Option<winit::dpi::PhysicalPosition<i32>>> =
++        const { std::cell::Cell::new(None) };
 +}
