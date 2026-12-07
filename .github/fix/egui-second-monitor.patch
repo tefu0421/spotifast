@@ -1,0 +1,54 @@
+diff --git a/crates/eframe/src/native/glow_integration.rs b/crates/eframe/src/native/glow_integration.rs
+index d3b1cf85..b264a926 100644
+--- a/crates/eframe/src/native/glow_integration.rs
++++ b/crates/eframe/src/native/glow_integration.rs
+@@ -403,6 +403,27 @@ impl<'app> GlowWinitApp<'app> {
+             }
+         }
+ 
++        // On Windows, the first SwapBuffers of a new window whose position lies on a
++        // secondary monitor can block forever (seen with an HDMI monitor on a laptop's
++        // discrete GPU), while a window moved there after it has drawn keeps working.
++        // So draw the first frame on the primary monitor, then move the window back.
++        // SPOTIFAST_NO_PRIMARY_FIRST turns this off.
++        #[cfg(windows)]
++        {
++            let window = glutin.window(ViewportId::ROOT);
++            if std::env::var_os("SPOTIFAST_NO_PRIMARY_FIRST").is_none()
++                && let (Some(current), Some(primary)) =
++                    (window.current_monitor(), window.primary_monitor())
++                && current != primary
++                && let Ok(pos) = window.outer_position()
++            {
++                log::info!("Drawing the first frame on the primary monitor, then moving back to {pos:?}");
++                let p = primary.position();
++                window.set_outer_position(winit::dpi::PhysicalPosition::new(p.x + 40, p.y + 40));
++                RESTORE_AFTER_FIRST_SWAP.with(|c| c.set(Some(pos)));
++            }
++        }
++
+         if self
+             .native_options
+             .viewport
+@@ -972,6 +993,10 @@ impl GlowWinitRunning<'_> {
+                 // egui-wgpu does the same. A no-op on other platforms.
+                 window.pre_present_notify();
+                 gl_surface.swap_buffers(context)?;
++                #[cfg(windows)]
++                if let Some(pos) = RESTORE_AFTER_FIRST_SWAP.with(std::cell::Cell::take) {
++                    window.set_outer_position(pos);
++                }
+                 if *pace_with_compositor {
+                     wait_for_compositor();
+                 }
+@@ -2244,3 +2269,10 @@ mod tests {
+         assert_eq!(tried, ["core", "es", "compat"]);
+     }
+ }
++
++#[cfg(windows)]
++thread_local! {
++    /// Where the root window belongs once its first frame has been drawn on the primary monitor.
++    static RESTORE_AFTER_FIRST_SWAP: std::cell::Cell<Option<winit::dpi::PhysicalPosition<i32>>> =
++        const { std::cell::Cell::new(None) };
++}

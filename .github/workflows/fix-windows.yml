@@ -1,0 +1,39 @@
+# Spotifast 0.18.0 plus the secondary-monitor fix in eframe: builds the Windows x64 app.
+name: fix-windows
+
+on:
+  push:
+    branches: [fix-second-monitor-0.18]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CMAKE_GENERATOR: Ninja
+    steps:
+      # Keep LF line endings so the egui patch applies
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: egui with the secondary-monitor fix
+        shell: pwsh
+        run: |
+          git clone --filter=blob:none https://github.com/crmne/egui.git ..\egui
+          git -C ..\egui checkout f10a3930533697a5eabac28981bf559acd6e1f4a
+          git -C ..\egui apply --verbose "$env:GITHUB_WORKSPACE\.github\fix\egui-second-monitor.patch"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - run: rustup target add x86_64-pc-windows-msvc
+      - name: MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+      # MilkDrop (libprojectM) reads OpenGL through GLEW, as in release.yml
+      - run: vcpkg install glew:x64-windows-static
+      - run: cargo build --release --target x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spotifast-0.18.0-fix-windows-x64
+          path: target/x86_64-pc-windows-msvc/release/spotifast.exe
+          retention-days: 30
